@@ -1,134 +1,87 @@
-# Drover
+# Drover v2 · 驭手
 
-Drive every agent from one place.
+> Single-binary personal Agent & Research Workbench — Go + SQLite + React/TypeScript + Embedded [Paseo](https://paseo.sh/) Workbench.
 
-One backend for Claude Code, Codex, Cursor, OpenCode, and WorkBuddy, on your
-desktop, phone, or remote device.
+Drover v2 is a ground-up rewrite designed as a lightweight, self-hosted command center for coding agents, daily project cockpits, research ablations, and GPU fleets. Six views share a single SQLite database with real-time WebSocket sync and zero heavy runtime dependencies.
 
-[简体中文](README.zh-CN.md) · [Releases](https://github.com/WGeorgezzzz/drover/releases)
-· [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+## Highlights
 
-<img src="public/drover-mark.svg" width="80" alt="Drover guiding arc and leading arrow" />
+- **Single-Binary Architecture (`droverd`)**: Embedded static React/TypeScript frontend (`go:embed`), pure-Go SQLite (`modernc.org/sqlite`, `CGO_ENABLED=0`), REST + WebSocket API, and headless process management.
+- **Embedded Paseo Workbench (`/`)**: Mounts Paseo's official web frontend same-origin (`/_paseo/`, `/_expo/`, and `/ws` reverse proxy to local `paseo daemon`) so both local HTTP and remote HTTPS origins work seamlessly with zero mixed-content issues.
+- **Six Integrated Views**:
+  1. **工作台 (`/`)**: Embedded Paseo multi-provider agent workspace (Claude Code, Codex, Antigravity, etc.).
+  2. **信息 (`/inbox`)**: Unified inbox with FTS5 full-text search, deduplicated ingestion, archiving, and one-click task conversion or Paseo dispatch.
+  3. **看板 (`/board`)**: Dual-schema cockpit for internal R&D tracks and external partnerships, KPI risk filters, DDL urgency highlights, grouping / table / kanban views, and optional bidirectional Feishu Base write-back.
+  4. **任务 (`/tasks`)**: Responsibility-oriented daily action list (Ball on Me / Waiting / Overdue / Stale), collapsible daily patrol brief, quick-add, and direct agent dispatch.
+  5. **研究 (`/research`)**: Live AI sessions + active GPU jobs overview strip, dynamic project-line overview grid with drill-down into ablation studies, arms, seeds, takeaways, and native `Range` image/video evidence preview.
+  6. **算力 (`/fleet`)**: GPU cluster heartbeats, utilization bars, restricted-host safety policy, and multi-provider quota tracking.
+- **CLI & Remote Executor**:
+  - `drover`: CLI client for humans and agents (`status`, `session`, `task`, `inbox`, `ablation`, `host`).
+  - `drover-hostd`: Remote Linux/Windows executor supporting worktrees, streaming turns, replay on reconnect, and HTTP `Range` artifact proxy.
+- **Zero-Trust Remote Deployment**: Built-in origin verification for Cloudflare Access (`Cf-Access-Jwt-Assertion` + `Cf-Access-Authenticated-User-Email` allowlist via `DROVER_ALLOWED_EMAILS`) or Bearer token (`DROVER_TOKEN`), fail-closed on non-loopback hosts.
 
-<img src="public/screenshots/mobile-chat.png" width="260" alt="Drover mobile workspace with demo data" />
+## Quick Start
 
-## What you can do
+Requirements: Go 1.24+, Node.js 22+/24+, Git.
 
-- Work with multiple coding agents in one project workspace, including local
-  agent discovery, version detection, authentication status, and rescan.
-- Continue conversations on a phone; edit files, inspect diffs, use the terminal,
-  and keep server-owned work running when the browser closes.
-- Create member accounts with separate project access, credentials, and preferences.
-  Administrators manage accounts and the shared provider catalog.
-- Inspect Claude subscription windows, personal relay usage, and administrator-only
-  relay account quotas. Credit balance changes and stale data are explicit.
-- Queue prompts, branch side conversations, organize sessions, and schedule monitors.
-- Connect remotely without owning a domain: Dev Tunnels, Tailscale, or a temporary
-  Cloudflare tunnel. Remote requests always require a Drover login.
+```powershell
+# Build all binaries (droverd, drover, drover-hostd Windows & Linux)
+.\scripts\build.ps1
 
-## Quick start
-
-### Desktop installers
-
-Get **Drover 1.0.0** from [Releases](https://github.com/WGeorgezzzz/drover/releases).
-The release is prepared as a **draft** until maintainer review; draft assets are
-visible only to repository maintainers. Compare the download with `SHA256SUMS`.
-
-| Platform | Artifact | Notes |
-| --- | --- | --- |
-| Windows x64 | NSIS `.exe` | Includes Node.js and backend; unsigned |
-| macOS Apple silicon | `.dmg` | Unsigned and not notarized |
-| Linux x64 | `.tar.gz` | Extract and run `nexagent`; desktop session required |
-
-On macOS, drag Drover into Applications. For a verified download, use
-**System Settings → Privacy & Security → Open Anyway** after the first blocked
-launch. Managed devices may require administrator approval. Do not disable
-Gatekeeper globally. On Windows, inspect the source and checksum before accepting
-an unsigned-app prompt.
-
-The first launch creates an OS-protected local administrator, scans installed
-agents, and offers remote administrator and tunnel setup. Remote access is optional.
-The desktop has its own data profile and never takes over another running backend.
-See [desktop profiles](docs/DESKTOP.md) for paths and upgrade behavior.
-
-### npm
-
-Node.js **22.21+** or **24.5+** and Git are recommended. Native modules may require
-platform build tools. The source package is named `nexagent`;
-**1.0.0 has not been published to npm yet**. After npm publication:
-
-```bash
-npm install -g nexagent@1.0.0
-nexagent start --port 3001
+# Launch with demo seed data
+.\bin\droverd.exe --seed
 ```
 
-For a maintainer-provided archive before publication:
+Open `http://127.0.0.1:3020/`.
 
-```bash
-npm install ./nexagent-1.0.0.tgz
-npx --no-install nexagent start --port 3001
+For a clean production database without demo fixtures:
+
+```powershell
+.\bin\droverd.exe -listen 127.0.0.1:3020 -db drover.db
 ```
 
-Open `http://localhost:3001` and create the first administrator. Install and sign
-in to your chosen agent locally; detection never automatically installs agents.
+## Configuration & Collectors
 
-### From source
+Copy `.env.production.example` to `.env.production` (gitignored) to configure optional integrations:
 
-```bash
-git clone https://github.com/WGeorgezzzz/drover.git
-cd nexagent
-npm ci
-npm run build
-node dist-server/server/modules/cli/cli.js start --port 3001
+- `DROVER_ALLOWED_EMAILS`: Comma-separated email allowlist for Cloudflare Access remote logins (required for non-loopback hosts without `DROVER_TOKEN`).
+- `DROVER_TOKEN`: Optional Bearer token authentication for API/CLI access.
+- `DROVER_ALLOWED_ROOTS`: Allowed filesystem roots for artifact previews (`GET /api/v1/artifacts/stream`).
+- Optional read-only Python collectors in `collectors/` (configured via `collectors.json`): GPU fleet, quota snapshots, Feishu Base / Sheet sync, InfoHub / Minutes inbox sync, and ARK Studio sync. See [collectors/README.md](collectors/README.md).
+
+### Production Supervision (Windows)
+
+`scripts/start_production.ps1` loads `.env.production` and supervises `bin/droverd.exe` with single-instance mutex protection. On Windows, launch via headless `conhost.exe` in Task Scheduler to avoid visible console windows:
+
+```powershell
+C:\Windows\System32\conhost.exe --headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\start_production.ps1
 ```
 
-Use `npm run dev` for development. `npm test`, `npm run test:client`,
-`npm run typecheck`, and `npm run lint` are the regression checks.
+## CLI Examples
 
-## Remote access
+```powershell
+.\bin\drover.exe status
+.\bin\drover.exe task list
+.\bin\drover.exe inbox push --source manual --title "Follow up" --body "Verify eval logs"
+.\bin\drover.exe ablation log --study <study-id> --arm "baseline" --change "init" --metric "92.4%"
+.\bin\drover.exe host list
+```
 
-Open **Settings → Remote access** as an administrator:
+## Verification
 
-| Method | Identity / reachability | Address |
-| --- | --- | --- |
-| Microsoft Dev Tunnels | GitHub device login; private by default | Persistent tunnel ID |
-| Tailscale Serve | Your tailnet devices | `*.ts.net` |
-| Tailscale Funnel | Public, when supported and enabled | `*.ts.net` |
-| Cloudflare quick tunnel | No tunnel account; public | Temporary `*.trycloudflare.com` |
-| Custom domain | Your tunnel and Cloudflare Access configuration | Your hostname |
+```powershell
+.\scripts\verify_e2e.ps1
+```
 
-The service and host machine must remain running. Providers have their own
-accounts, terms, quotas, and availability. A tunnel does not grant application
-access: administrators use a remote password and TOTP; members use their own
-passwords. QR codes contain the address, never login credentials.
+Runs Go unit/API tests, Python collector tests, TypeScript typecheck (`tsc --noEmit`), frontend unit tests, and full live headless browser + CLI + WebSocket + media range verification.
 
-## Quotas and security
+## Documentation
 
-Set `NEXAGENT_RELAY_BASE_URL=https://relay.example.com` or save the URL in
-**Settings → Usage → 中转地址**. Without it, relay quotas show **未配置中转**.
-Use a sub2api-compatible relay; arbitrary OpenAI-compatible generation endpoints
-may not implement these management and usage APIs. See [quota configuration](docs/QUOTA.md).
+- [Architecture](ARCHITECTURE.md)
+- [API Reference](API.md)
+- [Design Notes](DESIGN.md)
+- [Collectors Guide](collectors/README.md)
 
-Only administrators can change relay settings or manage tunnels. Relay admin
-credentials stay outside the repository and are bound to their destination URL.
-Claude OAuth credentials are read locally and never refreshed by the dashboard.
-Quota views observe usage; the relay scheduler enforces limits. Drover has no
-credit-reset action and makes no guarantee that other clients cannot spend credits.
+## License
 
-Coding agents and terminals can change host files and execute commands. Share this
-service only with trusted users, restrict project access, keep the origin on
-loopback, and configure the remote boundary before exposing it. See
-[custom-domain access](docs/PRIVATE-ACCESS.md). Report vulnerabilities privately
-through GitHub's security reporting when available; never post credentials in issues.
-
-## Upstream and license
-
-Drover is an independently maintained fork of
-[CloudCLI / Claude Code UI](https://github.com/siteboon/claudecodeui), based on
-upstream 1.37.5. It is not an official product of Anthropic, OpenAI, Cursor,
-Microsoft, or the upstream maintainers. Provider trademarks belong to their owners.
-
-Licensed under **AGPL-3.0-or-later**, including the existing additional terms in
-[LICENSE](LICENSE). Upstream attribution is retained in [NOTICE](NOTICE).
-If you distribute modified versions or offer them over a network, comply with
-the license's corresponding-source obligations.
+[MIT](LICENSE)
